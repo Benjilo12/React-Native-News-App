@@ -1,98 +1,225 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import Header from "@/components/Header";
+import Loader from "@/components/Loader";
+import { NEWS_API_KEY } from "@/config";
+import { Color, Tabs } from "@/constants/theme";
+import { NewsData } from "@/type";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Image } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  ActivityIndicator,
+} from "react-native";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+type Tab = (typeof Tabs)[number];
+
+const CATEGORY_MAP: Record<Tab, string> = {
+  "Top Stories": "general",
+  Business: "business",
+  Politics: "politics",
+  Science: "science",
+  Technology: "technology",
+};
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const [loading, setLoading] = useState(false);
+  const [news, setNews] = useState<NewsData[]>([]);
+  const [selectedTab, setSelectedTab] = useState<Tab>(Tabs[0]);
+  const [page, setPage] = useState(1);
+  const [perPage] = useState(10);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const router = useRouter();
+
+  useEffect(() => {
+    setPage(1);
+    getData(1);
+  }, [selectedTab]);
+
+  const getData = async (page: number) => {
+    try {
+      setLoading(true);
+      const category = CATEGORY_MAP[selectedTab];
+      const response = await fetch(
+        `https://newsapi.org/v2/top-headlines?category=${category}&apiKey=${NEWS_API_KEY}&page=${page}&pageSize=${perPage}`,
+        {
+          headers: {
+            "Content-Type": "application/json",
+          },
+          method: "GET",
+        },
+      );
+      const data = await response.json();
+      if (data?.status === "ok") {
+        setNews((prevNews) =>
+          page === 1 ? data?.articles : [...prevNews, ...data?.articles],
+        );
+      }
+    } catch (error) {
+      console.log("Error fetching news:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLoadMore = () => {
+    setPage((prevPage) => prevPage + 1);
+  };
+
+  useEffect(() => {
+    if (page > 1) {
+      getData(page);
+    }
+  }, [page]);
+
+  const renderTabItem = ({ item }: { item: string }) => (
+    <TouchableOpacity
+      style={[styles.tab, item === selectedTab && styles.tabActive]}
+      onPress={() => setSelectedTab(item as Tab)}
+      activeOpacity={0.85}
+    >
+      <Text
+        style={[styles.tabText, item === selectedTab && styles.tabTextActive]}
+      >
+        {item}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const renderNewsCard = ({ item }: { item: NewsData }) => (
+    <TouchableOpacity
+      style={styles.card}
+      onPress={() =>
+        router.push({
+          pathname: "/news",
+          params: { item: JSON.stringify(item) },
+        })
+      }
+    >
+      {item?.urlToImage && (
+        <Image
+          source={{ uri: item?.urlToImage }}
+          style={styles.image}
+          resizeMode="cover"
+        />
+      )}
+      <View style={styles.cardContent}>
+        <Text style={styles.title}>{item?.title}</Text>
+        <Text style={styles.description}>{item.description}</Text>
+        <Text style={styles.publishedAt}>
+          Published at: {new Date(item.publishedAt).toLocaleString()}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+
+  return (
+    <View style={styles.container}>
+      <Header />
+      <View style={styles.tabWrapper}>
+        <FlatList
+          data={Tabs}
+          keyExtractor={(item) => item}
+          renderItem={renderTabItem}
+          horizontal
+          contentContainerStyle={styles.tabContainer}
+          showsHorizontalScrollIndicator={false}
+        />
+      </View>
+      {loading && page === 1 ? (
+        <Loader />
+      ) : (
+        <FlatList
+          data={news}
+          keyExtractor={(item, index) => index.toString()}
+          renderItem={renderNewsCard}
+          onEndReachedThreshold={0.5}
+          contentContainerStyle={styles.list}
+          onEndReached={handleLoadMore}
+          ListFooterComponent={
+            <ActivityIndicator
+              size="large"
+              color={Color.gray}
+              style={styles.indicatorStyle}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    backgroundColor: Color.white,
+    flex: 1,
   },
-  stepContainer: {
-    gap: 8,
+  list: {
+    paddingHorizontal: 10,
+    paddingBottom: 120,
+  },
+  tabWrapper: {
+    marginVertical: 10,
+  },
+  tabContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 2,
+  },
+  tabText: {
+    color: Color.gray,
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  tab: {
+    marginRight: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#F9FAFB",
+  },
+  tabActive: {
+    backgroundColor: "#DBEAFE",
+    borderColor: Color.blue,
+  },
+  tabTextActive: {
+    color: Color.blue,
+    fontWeight: "700",
+  },
+  indicatorStyle: {
+    marginVertical: 5,
+  },
+  card: {
+    borderRadius: 8,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: Color.lighBlack,
+    marginBottom: 15,
+  },
+  image: {
+    width: "100%",
+    height: 200,
+  },
+  cardContent: {
+    padding: 16,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: "bold",
     marginBottom: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  description: {
+    fontSize: 14,
+    color: Color.gray,
+    marginBottom: 8,
+  },
+  publishedAt: {
+    fontSize: 12,
+    color: Color.lightGray,
   },
 });

@@ -1,0 +1,1 @@
+export const NEWS_API_KEY = "3622015cef9640278a26d918cff37169";
